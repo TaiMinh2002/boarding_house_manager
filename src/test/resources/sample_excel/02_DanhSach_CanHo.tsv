@@ -1,0 +1,41 @@
+Mã căn hộ (*)	Tòa nhà	Loại căn hộ	Tầng (*)	Diện tích (m2)	Giá thuê (đ) (*)	Số người tối đa	Trạng thái	Ghi chú
+A101	Tòa mẫu A - An Bình	Studio	1	25	3200000	2	Trống	Căn hộ dữ liệu mô phỏng
+A102	Tòa mẫu A - An Bình	Studio	1	27	3200000	2	Trống	Căn hộ dữ liệu mô phỏng
+A201	Tòa mẫu A - An Bình	1 Phòng ngủ	2	32	4000000	2	Trống	Căn hộ dữ liệu mô phỏng
+A202	Tòa mẫu A - An Bình	1 Phòng ngủ	2	34	4000000	2	Trống	Căn hộ dữ liệu mô phỏng
+A301	Tòa mẫu A - An Bình	2 Phòng ngủ	3	45	5500000	4	Trống	Căn hộ dữ liệu mô phỏng
+A302	Tòa mẫu A - An Bình	2 Phòng ngủ	3	47	5500000	4	Trống	Căn hộ dữ liệu mô phỏng
+A401	Tòa mẫu A - An Bình	Duplex	4	52	6500000	4	Trống	Căn hộ dữ liệu mô phỏng
+A402	Tòa mẫu A - An Bình	Duplex	4	54	6500000	4	Bảo trì	Đang bảo dưỡng thiết bị
+B101	Tòa mẫu B - Hòa Bình	Studio	1	25	3400000	2	Trống	Căn hộ dữ liệu mô phỏng
+B102	Tòa mẫu B - Hòa Bình	Studio	1	27	3400000	2	Trống	Căn hộ dữ liệu mô phỏng
+B201	Tòa mẫu B - Hòa Bình	1 Phòng ngủ	2	32	4200000	2	Trống	Căn hộ dữ liệu mô phỏng
+B202	Tòa mẫu B - Hòa Bình	1 Phòng ngủ	2	34	4200000	2	Trống	Căn hộ dữ liệu mô phỏng
+B301	Tòa mẫu B - Hòa Bình	2 Phòng ngủ	3	45	5700000	4	Trống	Căn hộ dữ liệu mô phỏng
+B302	Tòa mẫu B - Hòa Bình	2 Phòng ngủ	3	47	5700000	4	Trống	Căn hộ dữ liệu mô phỏng
+B401	Tòa mẫu B - Hòa Bình	Duplex	4	52	6700000	4	Trống	Căn hộ dữ liệu mô phỏng
+B402	Tòa mẫu B - Hòa Bình	Duplex	4	54	6700000	4	Bảo trì	Đang bảo dưỡng thiết bị
+C101	Tòa mẫu C - Minh Châu	Studio	1	25	3600000	2	Trống	Căn hộ dữ liệu mô phỏng
+C102	Tòa mẫu C - Minh Châu	Studio	1	27	3600000	2	Trống	Căn hộ dữ liệu mô phỏng
+C201	Tòa mẫu C - Minh Châu	1 Phòng ngủ	2	32	4400000	2	Trống	Căn hộ dữ liệu mô phỏng
+C202	Tòa mẫu C - Minh Châu	1 Phòng ngủ	2	34	4400000	2	Trống	Căn hộ dữ liệu mô phỏng
+C301	Tòa mẫu C - Minh Châu	2 Phòng ngủ	3	45	5900000	4	Trống	Căn hộ dữ liệu mô phỏng
+C302	Tòa mẫu C - Minh Châu	2 Phòng ngủ	3	47	5900000	4	Trống	Căn hộ dữ liệu mô phỏng
+C401	Tòa mẫu C - Minh Châu	Duplex	4	52	6900000	4	Trống	Căn hộ dữ liệu mô phỏng
+C402	Tòa mẫu C - Minh Châu	Duplex	4	54	6900000	4	Bảo trì	Đang bảo dưỡng thiết bị
+D101	Tòa mẫu D - Thanh Vân	Studio	1	25	3800000	2	Trống	Căn hộ dữ liệu mô phỏng
+D102	Tòa mẫu D - Thanh Vân	Studio	1	27	3800000	2	Trống	Căn hộ dữ liệu mô phỏng
+D201	Tòa mẫu D - Thanh Vân	1 Phòng ngủ	2	32	4600000	2	Trống	Căn hộ dữ liệu mô phỏng
+D202	Tòa mẫu D - Thanh Vân	1 Phòng ngủ	2	34	4600000	2	Trống	Căn hộ dữ liệu mô phỏng
+D301	Tòa mẫu D - Thanh Vân	2 Phòng ngủ	3	45	6100000	4	Trống	Căn hộ dữ liệu mô phỏng
+D302	Tòa mẫu D - Thanh Vân	2 Phòng ngủ	3	47	6100000	4	Trống	Căn hộ dữ liệu mô phỏng
+D401	Tòa mẫu D - Thanh Vân	Duplex	4	52	7100000	4	Trống	Căn hộ dữ liệu mô phỏng
+D402	Tòa mẫu D - Thanh Vân	Duplex	4	54	7100000	4	Bảo trì	Đang bảo dưỡng thiết bị
+E101	Tòa mẫu E - Bình Minh	Studio	1	25	4000000	2	Trống	Căn hộ dữ liệu mô phỏng
+E102	Tòa mẫu E - Bình Minh	Studio	1	27	4000000	2	Trống	Căn hộ dữ liệu mô phỏng
+E201	Tòa mẫu E - Bình Minh	1 Phòng ngủ	2	32	4800000	2	Trống	Căn hộ dữ liệu mô phỏng
+E202	Tòa mẫu E - Bình Minh	1 Phòng ngủ	2	34	4800000	2	Trống	Căn hộ dữ liệu mô phỏng
+E301	Tòa mẫu E - Bình Minh	2 Phòng ngủ	3	45	6300000	4	Trống	Căn hộ dữ liệu mô phỏng
+E302	Tòa mẫu E - Bình Minh	2 Phòng ngủ	3	47	6300000	4	Trống	Căn hộ dữ liệu mô phỏng
+E401	Tòa mẫu E - Bình Minh	Duplex	4	52	7300000	4	Trống	Căn hộ dữ liệu mô phỏng
+E402	Tòa mẫu E - Bình Minh	Duplex	4	54	7300000	4	Bảo trì	Đang bảo dưỡng thiết bị

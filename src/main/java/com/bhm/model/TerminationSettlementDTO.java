@@ -11,6 +11,9 @@ public class TerminationSettlementDTO {
     private long   depositAmount;
     private long   unpaidDebt;
     private long   netRefund; // depositAmount - unpaidDebt (dương = trả khách, âm = khách phải nộp thêm)
+    private boolean completed;
+    private String terminationDate;
+    private String note;
 
     public TerminationSettlementDTO() {}
 
@@ -34,4 +37,10 @@ public class TerminationSettlementDTO {
     public void   setUnpaidDebt(long v){ this.unpaidDebt = v; }
     public long   getNetRefund()     { return netRefund; }
     public void   setNetRefund(long v){ this.netRefund = v; }
+    public boolean isCompleted() { return completed; }
+    public void setCompleted(boolean v) { completed = v; }
+    public String getTerminationDate() { return terminationDate; }
+    public void setTerminationDate(String v) { terminationDate = v; }
+    public String getNote() { return note; }
+    public void setNote(String v) { note = v; }
 }

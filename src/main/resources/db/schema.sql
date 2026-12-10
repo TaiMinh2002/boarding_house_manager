@@ -100,6 +100,39 @@ CREATE TABLE IF NOT EXISTS invoices (
     UNIQUE(contract_id, billing_month)
 );
 
+CREATE TABLE IF NOT EXISTS payment_records (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id  INTEGER NOT NULL REFERENCES invoices(id) ON DELETE RESTRICT,
+    amount      INTEGER NOT NULL CHECK(amount > 0),
+    payment_date TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    source      TEXT NOT NULL DEFAULT 'PAYMENT' CHECK(source IN ('PAYMENT','DEPOSIT_OFFSET','MIGRATION')),
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS invoice_adjustments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE RESTRICT,
+    old_extra_fee INTEGER NOT NULL,
+    new_extra_fee INTEGER NOT NULL,
+    old_total INTEGER NOT NULL,
+    new_total INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS termination_settlements (
+    contract_id INTEGER PRIMARY KEY REFERENCES contracts(id) ON DELETE RESTRICT,
+    deposit_amount INTEGER NOT NULL,
+    debt_at_termination INTEGER NOT NULL,
+    deposit_offset INTEGER NOT NULL,
+    refund_amount INTEGER NOT NULL,
+    remaining_debt INTEGER NOT NULL,
+    termination_date TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS settings (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL,

@@ -10,11 +10,12 @@ import java.util.logging.*;
 
 public class DatabaseManager {
     private static final Logger LOGGER = Logger.getLogger(DatabaseManager.class.getName());
-    private static final String DB_DIR = "data";
-    private static final String DB_PATH = "data/boarding_house.db";
+    private static final String DEFAULT_DB_PATH = "data/boarding_house.db";
     private static DatabaseManager instance;
+    private final Path dbPath;
 
     private DatabaseManager() {
+        dbPath = Paths.get(System.getProperty("bhm.db.path", DEFAULT_DB_PATH)).toAbsolutePath().normalize();
         initializeDatabase();
     }
 
@@ -26,7 +27,7 @@ public class DatabaseManager {
     }
 
     public Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + DB_PATH);
+        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
         try (Statement st = conn.createStatement()) {
             st.execute("PRAGMA foreign_keys = ON");
             st.execute("PRAGMA journal_mode = WAL");
@@ -36,17 +37,30 @@ public class DatabaseManager {
 
     private void initializeDatabase() {
         try {
-            Files.createDirectories(Paths.get(DB_DIR));
-            try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + DB_PATH);
+            Files.createDirectories(dbPath.getParent());
+            try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
                     Statement pragma = conn.createStatement()) {
                 pragma.execute("PRAGMA foreign_keys = ON");
                 runScript(conn, "/db/schema.sql");
                 migrateColumns(conn);
+                migratePaymentHistory(conn);
             }
-            LOGGER.info("Database khởi tạo thành công: " + DB_PATH);
+            LOGGER.info("Database khởi tạo thành công: " + dbPath);
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Lỗi khởi tạo database", e);
             throw new RuntimeException("Không thể khởi tạo cơ sở dữ liệu: " + e.getMessage(), e);
+        }
+    }
+
+    private void migratePaymentHistory(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            st.executeUpdate("""
+                INSERT INTO payment_records(invoice_id, amount, payment_date, note, source)
+                SELECT i.id, i.paid_amount, COALESCE(i.paid_date, date('now')),
+                       'Số đã ghi nhận trước khi nâng cấp', 'MIGRATION'
+                FROM invoices i WHERE i.paid_amount > 0
+                  AND NOT EXISTS (SELECT 1 FROM payment_records p WHERE p.invoice_id = i.id)
+                """);
         }
     }
 
@@ -77,6 +91,7 @@ public class DatabaseManager {
     public void seedDemoData() {
         try (Connection conn = getConnection()) {
             runScript(conn, "/db/seed.sql");
+            migratePaymentHistory(conn);
             LOGGER.info("Đã nạp dữ liệu mẫu seed.sql");
         } catch (Exception e) {
             LOGGER.warning("Lỗi nạp dữ liệu mẫu: " + e.getMessage());
@@ -87,6 +102,9 @@ public class DatabaseManager {
         try (Connection conn = getConnection();
                 Statement st = conn.createStatement()) {
             st.execute("DELETE FROM room_occupants");
+            st.execute("DELETE FROM payment_records");
+            st.execute("DELETE FROM invoice_adjustments");
+            st.execute("DELETE FROM termination_settlements");
             st.execute("DELETE FROM invoices");
             st.execute("DELETE FROM utility_readings");
             st.execute("DELETE FROM contracts");
@@ -95,7 +113,7 @@ public class DatabaseManager {
             st.execute("DELETE FROM buildings");
             st.execute("DELETE FROM tenants");
             st.execute(
-                    "DELETE FROM sqlite_sequence WHERE name IN ('buildings','rooms','room_assets','tenants','contracts','room_occupants','utility_readings','invoices')");
+                    "DELETE FROM sqlite_sequence WHERE name IN ('buildings','rooms','room_assets','tenants','contracts','room_occupants','utility_readings','invoices','payment_records','invoice_adjustments')");
             st.execute("DELETE FROM settings");
             st.execute("""
                         INSERT INTO settings(key, value, description) VALUES
@@ -140,7 +158,7 @@ public class DatabaseManager {
     }
 
     public String getDbPath() {
-        return DB_PATH;
+        return dbPath.toString();
     }
 
     public static void resetInstance() {

@@ -273,17 +273,12 @@ public class ContractPanel extends JPanel {
             DialogUtils.showInfo(this, "Vui lòng chọn hợp đồng cần thanh lý trong bảng.");
             return;
         }
-        if ("TERMINATED".equals(selected.getStatus())) {
-            DialogUtils.showError(this, "Hợp đồng này đã được thanh lý trước đó.");
-            return;
-        }
-
         try {
             TerminationSettlementDTO settlement = contractService.getTerminationSettlement(selected.getContractId());
             TerminateContractDialog dlg = new TerminateContractDialog(getParentFrame(), settlement);
             dlg.setVisible(true);
             if (dlg.isConfirmed()) {
-                contractService.terminateContract(selected.getContractId());
+                contractService.terminateContract(selected.getContractId(), dlg.getNote());
                 DialogUtils.showSuccess(this, "Thanh lý hợp đồng thành công!\nCăn hộ "
                         + selected.getRoomNumber() + " đã chuyển về trạng thái TRỐNG.");
                 refresh();

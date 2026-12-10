@@ -16,6 +16,7 @@ public class ExtraFeeDialog extends JDialog {
 
     private final CurrencyField txtExtraFee = new CurrencyField(12, true);
     private final JLabel lblNewTotal = new JLabel();
+    private final JTextField txtNote = new JTextField(20);
     private final InvoiceDetailDTO invoice;
 
     public ExtraFeeDialog(Frame parent, InvoiceDetailDTO invoice) {
@@ -50,6 +51,8 @@ public class ExtraFeeDialog extends JDialog {
         content.add(new JLabel("Tổng hóa đơn mới:"));
         ThemeManager.registerFont(lblNewTotal, Font.BOLD, 14f);
         content.add(lblNewTotal, "wmin 0, growx");
+        content.add(new JLabel("Lý do điều chỉnh:"));
+        content.add(txtNote, "wmin 140, growx");
 
         updatePreview();
 
@@ -104,4 +107,5 @@ public class ExtraFeeDialog extends JDialog {
 
     public boolean isConfirmed() { return confirmed; }
     public long getExtraFee() { return extraFee; }
+    public String getNote() { return txtNote.getText().trim(); }
 }

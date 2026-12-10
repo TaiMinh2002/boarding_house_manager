@@ -19,7 +19,7 @@ public class PaymentDialog extends JDialog {
     private final InvoiceDetailDTO invoice;
 
     public PaymentDialog(Frame parent, InvoiceDetailDTO invoice) {
-        super(parent, "Ghi nhận thanh toán - Hóa đơn phòng " + invoice.getRoomNumber(), true);
+        super(parent, "Ghi nhận thu tiền (mô phỏng) - Phòng " + invoice.getRoomNumber(), true);
         this.invoice = invoice;
         initUI();
         DialogUtils.configureResponsiveDialog(this, parent, 440, 330);
@@ -66,7 +66,7 @@ public class PaymentDialog extends JDialog {
         content.add(new JLabel("Ghi chú thu tiền:"));
         content.add(txtNote, "wmin 140, growx");
 
-        JButton btnOk = new JButton("Xác nhận thanh toán");
+        JButton btnOk = new JButton("Ghi nhận thu tiền (mô phỏng)");
         btnOk.setBackground(new Color(22, 163, 74));
         btnOk.setForeground(Color.WHITE);
         JButton btnCancel = new JButton("Hủy");
@@ -102,4 +102,5 @@ public class PaymentDialog extends JDialog {
 
     public boolean isConfirmed() { return confirmed; }
     public long getPaymentAmount() { return paymentAmount; }
+    public String getPaymentNote() { return txtNote.getText().trim(); }
 }

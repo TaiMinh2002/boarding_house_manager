@@ -113,8 +113,8 @@ public class ExcelImportTest {
 
         // Verify CCCD and phone normalization
         Tenant t1 = preview.getRows().get(0).getData();
-        assertEquals("001095001234", t1.getCccd(), "Leading zeros in CCCD should be preserved");
-        assertEquals("0901234567", t1.getPhone(), "Leading zero in phone should be preserved");
+        assertEquals("000000000001", t1.getCccd(), "Leading zeros in CCCD should be preserved");
+        assertEquals("0000000001", t1.getPhone(), "Leading zero in phone should be preserved");
         assertEquals("1995-03-15", t1.getBirthDate(), "Birth date should be converted to ISO format");
 
         ExcelImportService.ImportSummary summary = service.executeImportTenants(preview.getRows());
@@ -204,59 +204,63 @@ public class ExcelImportTest {
         DatabaseManager.getInstance().clearAllData();
         File dir = new File("mau_excel_import");
 
-        // 1. Tòa nhà (3 items)
+        // 1. Tòa nhà (5 items)
         ExcelImportService.ImportPreview<Building> pBuildings = service.previewBuildings(new File(dir, "01_DanhSach_ToaNha.xlsx"));
-        assertEquals(3, pBuildings.getTotalRows());
-        assertEquals(3, pBuildings.getValidCount());
+        assertEquals(5, pBuildings.getTotalRows());
+        assertEquals(5, pBuildings.getValidCount());
         ExcelImportService.ImportSummary sBuildings = service.executeImportBuildings(pBuildings.getRows());
-        assertEquals(3, sBuildings.getSuccess());
+        assertEquals(5, sBuildings.getSuccess());
 
-        // 2. Căn hộ (10 items)
+        // 2. Căn hộ (40 items)
         ExcelImportService.ImportPreview<Room> pRooms = service.previewRooms(new File(dir, "02_DanhSach_CanHo.xlsx"));
-        assertEquals(10, pRooms.getTotalRows());
-        assertEquals(10, pRooms.getValidCount());
+        assertEquals(40, pRooms.getTotalRows());
+        assertEquals(40, pRooms.getValidCount());
         ExcelImportService.ImportSummary sRooms = service.executeImportRooms(pRooms.getRows());
-        assertEquals(10, sRooms.getSuccess());
+        assertEquals(40, sRooms.getSuccess());
 
-        // 3. Cư dân (6 items)
+        // 3. Cư dân (24 items)
         ExcelImportService.ImportPreview<Tenant> pTenants = service.previewTenants(new File(dir, "03_DanhSach_CuDan.xlsx"));
-        assertEquals(6, pTenants.getTotalRows());
-        assertEquals(6, pTenants.getValidCount());
+        assertEquals(24, pTenants.getTotalRows());
+        assertEquals(24, pTenants.getValidCount());
+        assertEquals("000000001001", pTenants.getRows().get(0).getData().getCccd());
+        assertEquals("0900000101", pTenants.getRows().get(0).getData().getPhone());
         ExcelImportService.ImportSummary sTenants = service.executeImportTenants(pTenants.getRows());
-        assertEquals(6, sTenants.getSuccess());
+        assertEquals(24, sTenants.getSuccess());
 
-        // 4. Hợp đồng (5 items)
+        // 4. Hợp đồng (20 items)
         ExcelImportService.ImportPreview<Contract> pContracts = service.previewContracts(new File(dir, "04_DanhSach_HopDong.xlsx"));
-        assertEquals(5, pContracts.getTotalRows());
-        assertEquals(5, pContracts.getValidCount());
+        assertEquals(20, pContracts.getTotalRows());
+        assertEquals(20, pContracts.getValidCount());
         ExcelImportService.ImportSummary sContracts = service.executeImportContracts(pContracts.getRows());
-        assertEquals(5, sContracts.getSuccess());
+        assertEquals(20, sContracts.getSuccess());
 
-        // 5. Trang thiết bị cho phòng 101 (7 items)
-        Room room101 = new com.bhm.dao.RoomDao().findByRoomNumber("101");
+        // 5. Trang thiết bị cho phòng A101 (18 items)
+        Room room101 = new com.bhm.dao.RoomDao().findByRoomNumber("A101");
         assertNotNull(room101);
         ExcelImportService.ImportPreview<RoomAsset> pAssets = service.previewAssets(new File(dir, "05_DanhSach_TrangThietBi.xlsx"), room101.getId());
-        assertEquals(7, pAssets.getTotalRows());
-        assertEquals(7, pAssets.getValidCount());
+        assertEquals(18, pAssets.getTotalRows());
+        assertEquals(18, pAssets.getValidCount());
         ExcelImportService.ImportSummary sAssets = service.executeImportAssets(pAssets.getRows(), room101.getId());
-        assertEquals(7, sAssets.getSuccess());
+        assertEquals(18, sAssets.getSuccess());
 
-        // 6. Người ở ghép cho hợp đồng đầu tiên (3 items)
+        // 6. Chọn 2 trong 8 người ở ghép mẫu cho hợp đồng căn A301
         List<ContractViewDTO> contracts = new com.bhm.dao.ContractDao().findAllViewDTOs();
         assertFalse(contracts.isEmpty());
-        int firstContractId = contracts.get(0).getContractId();
-        ExcelImportService.ImportPreview<RoomOccupant> pOccupants = service.previewOccupants(new File(dir, "06_DanhSach_NguoiOGhep.xlsx"), firstContractId);
-        assertEquals(3, pOccupants.getTotalRows());
-        assertEquals(3, pOccupants.getValidCount());
-        ExcelImportService.ImportSummary sOccupants = service.executeImportOccupants(pOccupants.getRows(), firstContractId);
-        assertEquals(3, sOccupants.getSuccess());
+        int sharedRoomContractId = contracts.stream()
+                .filter(c -> "A301".equals(c.getRoomNumber()))
+                .findFirst().orElseThrow().getContractId();
+        ExcelImportService.ImportPreview<RoomOccupant> pOccupants = service.previewOccupants(new File(dir, "06_DanhSach_NguoiOGhep.xlsx"), sharedRoomContractId);
+        assertEquals(8, pOccupants.getTotalRows());
+        assertEquals(8, pOccupants.getValidCount());
+        ExcelImportService.ImportSummary sOccupants = service.executeImportOccupants(pOccupants.getRows().subList(0, 2), sharedRoomContractId);
+        assertEquals(2, sOccupants.getSuccess());
 
-        // 7. Chốt chỉ số điện nước (5 items)
+        // 7. Chốt chỉ số điện nước (40 items, hai kỳ)
         ExcelImportService.ImportPreview<UtilityReading> pReadings = service.previewReadings(new File(dir, "07_DanhSach_ChiSoDienNuoc.xlsx"), "2026-11");
-        assertEquals(5, pReadings.getTotalRows());
-        assertEquals(5, pReadings.getValidCount());
+        assertEquals(40, pReadings.getTotalRows());
+        assertEquals(40, pReadings.getValidCount());
         ExcelImportService.ImportSummary sReadings = service.executeImportReadings(pReadings.getRows());
-        assertEquals(5, sReadings.getSuccess());
+        assertEquals(40, sReadings.getSuccess());
 
         // Clean up database so it remains 100% empty for user testing
         DatabaseManager.getInstance().clearAllData();

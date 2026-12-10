@@ -4,6 +4,8 @@ import com.bhm.model.Room;
 import com.bhm.model.RoomAsset;
 import com.bhm.service.RoomAssetService;
 import com.bhm.ui.util.TableStyler;
+import com.bhm.ui.component.ResponsiveHeader;
+import com.bhm.ui.component.WrapPanel;
 import com.bhm.util.DialogUtils;
 import net.miginfocom.swing.MigLayout;
 
@@ -23,9 +25,8 @@ public class RoomAssetDialog extends JDialog {
     public RoomAssetDialog(Window parent, Room room) {
         super(parent, "Trang thiết bị & Nội thất - Căn hộ " + room.getRoomNumber(), ModalityType.APPLICATION_MODAL);
         this.room = room;
-        setSize(700, 480);
-        setLocationRelativeTo(parent);
         initUI();
+        DialogUtils.configureSizedDialog(this, parent, 700, 480, 600, 420);
         refresh();
     }
 
@@ -34,12 +35,10 @@ public class RoomAssetDialog extends JDialog {
         main.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
 
         // Top info & actions
-        JPanel top = new JPanel(new BorderLayout());
         String info = "<html><b style='font-size:14px;'>🛋 Danh sách thiết bị Căn hộ: " + room.getRoomNumber()
             + (room.getBuildingName() != null ? " (" + room.getBuildingName() + ")" : "") + "</b></html>";
-        top.add(new JLabel(info), BorderLayout.WEST);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        WrapPanel actions = new WrapPanel(FlowLayout.RIGHT, 6, 0);
         JButton btnAdd = new JButton("+ Thêm thiết bị");
         btnAdd.setBackground(new Color(37, 99, 235));
         btnAdd.setForeground(Color.WHITE);
@@ -61,7 +60,7 @@ public class RoomAssetDialog extends JDialog {
         actions.add(btnDelete);
         actions.add(btnImport);
         actions.add(btnRefresh);
-        top.add(actions, BorderLayout.EAST);
+        ResponsiveHeader top = new ResponsiveHeader(new JLabel(info), actions);
 
         main.add(top, BorderLayout.NORTH);
 
@@ -72,6 +71,7 @@ public class RoomAssetDialog extends JDialog {
             public boolean isCellEditable(int r, int c) { return false; }
         };
         table = new JTable(tableModel);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setRowHeight(38);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         TableStyler.styleTable(table);
@@ -89,6 +89,14 @@ public class RoomAssetDialog extends JDialog {
         table.getColumnModel().getColumn(2).setMaxWidth(90);
         table.getColumnModel().getColumn(3).setPreferredWidth(95);
         table.getColumnModel().getColumn(4).setPreferredWidth(220);
+        FontMetrics headerMetrics = table.getTableHeader().getFontMetrics(table.getTableHeader().getFont());
+        for (int i = 0; i < table.getColumnCount(); i++) {
+            javax.swing.table.TableColumn column = table.getColumnModel().getColumn(i);
+            int minimum = headerMetrics.stringWidth(table.getColumnName(i)) + 12;
+            column.setMaxWidth(Math.max(column.getMaxWidth(), minimum));
+            column.setMinWidth(minimum);
+            column.setPreferredWidth(Math.max(column.getPreferredWidth(), minimum));
+        }
 
         main.add(new JScrollPane(table), BorderLayout.CENTER);
 

@@ -169,8 +169,8 @@ public class ExcelImportService {
 
             // Sample rows
             Object[][] samples = {
-                {"Tòa Sky Diamond (Block A)", "123 Lê Duẩn, Quận 1, TP.HCM", 5, "Thang máy, bảo vệ 24/7, hầm để xe"},
-                {"Tòa Green Park (Block B)", "456 Hoàng Hoa Thám, Ba Đình, Hà Nội", 4, "View công viên, khóa vân tay cửa chính"}
+                {"Tòa Sky Diamond (Block A)", "Đường Mẫu A, Phường Mẫu, TP.HCM", 5, "Thang máy, bảo vệ 24/7, hầm để xe"},
+                {"Tòa Green Park (Block B)", "Đường Mẫu B, Phường Mẫu, Hà Nội", 4, "View công viên, khóa vân tay cửa chính"}
             };
             for (int r = 0; r < samples.length; r++) {
                 Row row = sheet.createRow(r + 1);
@@ -468,9 +468,9 @@ public class ExcelImportService {
             }
 
             Object[][] samples = {
-                {"Nguyễn Văn An", "001095001234", "0901234567", "15/03/1995", "Hà Nội", "30A-12345"},
-                {"Trần Thị Bình", "001098005678", "0912345678", "22/07/1998", "Nam Định", "17B-56789"},
-                {"Lê Văn Cường",  "001093009012", "0923456789", "08/11/1993", "Thanh Hóa", "36C-90123"}
+                {"Khách mẫu An", "000000000001", "0000000001", "15/03/1995", "Địa chỉ mẫu", "XE-MAU-01"},
+                {"Khách mẫu Bình", "000000000002", "0000000002", "22/07/1998", "Địa chỉ mẫu", "XE-MAU-02"},
+                {"Khách mẫu Cường", "000000000003", "0000000003", "08/11/1993", "Địa chỉ mẫu", "XE-MAU-03"}
             };
             for (int r = 0; r < samples.length; r++) {
                 Row row = sheet.createRow(r + 1);
@@ -712,8 +712,8 @@ public class ExcelImportService {
             }
 
             Object[][] samples = {
-                {"Trần Văn Bình", "001099009988", "0919888777", "Bạn ở ghép", "29B1-12345"},
-                {"Phạm Quỳnh Nga", "001098007766", "0938777666", "Vợ/Chồng", "30E2-56789"}
+                {"Người ở ghép mẫu 1", "000000000007", "0000000007", "Bạn ở ghép", "XE-MAU-07"},
+                {"Người ở ghép mẫu 2", "000000000008", "0000000008", "Vợ/Chồng", "XE-MAU-08"}
             };
             for (int r = 0; r < samples.length; r++) {
                 Row row = sheet.createRow(r + 1);
@@ -824,8 +824,8 @@ public class ExcelImportService {
             }
 
             Object[][] samples = {
-                {"101", "001090001234", "01/01/2026", "31/12/2026", 3500000, 7000000, 2, "Hợp đồng 1 năm"},
-                {"201", "001090005678", "01/03/2026", "31/12/2026", 4000000, 8000000, 1, "Hợp đồng 10 tháng"}
+                {"101", "000000000001", "01/01/2026", "31/12/2026", 3500000, 7000000, 2, "Hợp đồng 1 năm"},
+                {"201", "000000000002", "01/03/2026", "31/12/2026", 4000000, 8000000, 1, "Hợp đồng 10 tháng"}
             };
             for (int r = 0; r < samples.length; r++) {
                 Row row = sheet.createRow(r + 1);

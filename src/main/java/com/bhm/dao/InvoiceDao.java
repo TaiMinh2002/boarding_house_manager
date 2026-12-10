@@ -79,6 +79,44 @@ public class InvoiceDao {
         } catch (SQLException e) { throw new RuntimeException(e); }
     }
 
+    public long[] getAmounts(int id, Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT total_amount, paid_amount FROM invoices WHERE id=?")) {
+            ps.setInt(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? new long[]{rs.getLong(1), rs.getLong(2)} : null;
+            }
+        }
+    }
+
+    public boolean existsByContractAndMonth(int contractId, String month, Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT 1 FROM invoices WHERE contract_id=? AND billing_month=?")) {
+            ps.setInt(1, contractId); ps.setString(2, month);
+            try (ResultSet rs = ps.executeQuery()) { return rs.next(); }
+        }
+    }
+
+    public void updatePayment(int id, long paid, String status, String date, Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE invoices SET paid_amount=?,status=?,paid_date=? WHERE id=?")) {
+            ps.setLong(1, paid); ps.setString(2, status); ps.setString(3, date); ps.setInt(4, id);
+            if (ps.executeUpdate() != 1) throw new SQLException("Không tìm thấy hóa đơn ID: " + id);
+        }
+    }
+
+    public List<long[]> findDebtsByContract(int contractId, Connection conn) throws SQLException {
+        List<long[]> debts = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT id, total_amount-paid_amount AS debt FROM invoices WHERE contract_id=? AND total_amount>paid_amount ORDER BY billing_month,id")) {
+            ps.setInt(1, contractId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) debts.add(new long[]{rs.getInt("id"), rs.getLong("debt")});
+            }
+        }
+        return debts;
+    }
+
     public boolean existsByContractAndMonth(int contractId, String billingMonth) {
         String sql = "SELECT COUNT(*) FROM invoices WHERE contract_id=? AND billing_month=?";
         try (Connection c = db.getConnection();
@@ -105,34 +143,25 @@ public class InvoiceDao {
         }
     }
 
-    public boolean updatePayment(int id, long paidAmount, String status, String paidDate) {
-        String sql = "UPDATE invoices SET paid_amount=?,status=?,paid_date=? WHERE id=?";
-        try (Connection c = db.getConnection();
-             PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setLong(1, paidAmount); ps.setString(2, status);
-            if (paidDate != null) ps.setString(3, paidDate); else ps.setNull(3, Types.VARCHAR);
-            ps.setInt(4, id); return ps.executeUpdate() > 0;
-        } catch (SQLException e) { throw new RuntimeException(e); }
-    }
-
-    public boolean updateExtraFee(int id, long extraFee) {
-        Invoice inv = findById(id);
-        if (inv == null) return false;
-        long total = inv.getRoomFee() + inv.getElectricFee() + inv.getWaterFee() + inv.getServiceFee() + extraFee;
-        String status;
-        if (inv.getPaidAmount() >= total) status = "PAID";
-        else if (inv.getPaidAmount() > 0) status = "PARTIAL";
-        else status = "UNPAID";
-
-        String sql = "UPDATE invoices SET extra_fee=?, total_amount=?, status=? WHERE id=?";
-        try (Connection c = db.getConnection();
-             PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setLong(1, extraFee);
-            ps.setLong(2, total);
-            ps.setString(3, status);
-            ps.setInt(4, id);
-            return ps.executeUpdate() > 0;
-        } catch (SQLException e) { throw new RuntimeException(e); }
+    public void updateExtraFee(int id, long extraFee, long total, String status,
+                               long oldExtra, long oldTotal, long oldPaid, String note,
+                               Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE invoices SET extra_fee=?,total_amount=?,status=? WHERE id=? AND paid_amount<=? AND extra_fee=? AND total_amount=? AND paid_amount=?")) {
+            ps.setLong(1, extraFee); ps.setLong(2, total); ps.setString(3, status);
+            ps.setInt(4, id); ps.setLong(5, total);
+            ps.setLong(6, oldExtra); ps.setLong(7, oldTotal);
+            ps.setLong(8, oldPaid);
+            if (ps.executeUpdate() != 1) throw new IllegalStateException("Hóa đơn đã thay đổi hoặc tổng mới thấp hơn số đã ghi nhận.");
+        }
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO invoice_adjustments(invoice_id,old_extra_fee,new_extra_fee,old_total,new_total,note)
+                VALUES(?,?,?,?,?,?)
+                """)) {
+            ps.setInt(1, id); ps.setLong(2, oldExtra); ps.setLong(3, extraFee);
+            ps.setLong(4, oldTotal); ps.setLong(5, total); ps.setString(6, note == null ? "" : note);
+            ps.executeUpdate();
+        }
     }
 
     public long getTotalDebtByContract(int contractId) {
@@ -147,7 +176,11 @@ public class InvoiceDao {
     }
 
     public long getMonthlyRevenue(String billingMonth) {
-        String sql = "SELECT COALESCE(SUM(paid_amount),0) FROM invoices WHERE billing_month=? AND status IN ('PARTIAL','PAID')";
+        String sql = """
+            SELECT COALESCE(SUM(p.amount),0) FROM payment_records p
+            JOIN invoices i ON i.id=p.invoice_id
+            WHERE i.billing_month=? AND p.source IN ('PAYMENT','MIGRATION')
+            """;
         try (Connection c = db.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, billingMonth);
@@ -183,7 +216,8 @@ public class InvoiceDao {
         for (int m = 1; m <= 12; m++) {
             String ym = String.format("%04d-%02d", year, m);
             String sql = """
-                SELECT COALESCE(SUM(paid_amount), 0) AS rev,
+                SELECT COALESCE(SUM((SELECT COALESCE(SUM(p.amount),0) FROM payment_records p
+                    WHERE p.invoice_id=invoices.id AND p.source IN ('PAYMENT','MIGRATION'))), 0) AS rev,
                        COALESCE(SUM(total_amount - paid_amount), 0) AS debt,
                        COALESCE(SUM(total_amount), 0) AS total_inv,
                        COUNT(*) AS cnt,
@@ -212,7 +246,11 @@ public class InvoiceDao {
     }
 
     public boolean delete(int id) {
-        String sql = "DELETE FROM invoices WHERE id = ?";
+        String sql = """
+            DELETE FROM invoices WHERE id = ?
+              AND NOT EXISTS (SELECT 1 FROM payment_records WHERE invoice_id=invoices.id)
+              AND NOT EXISTS (SELECT 1 FROM invoice_adjustments WHERE invoice_id=invoices.id)
+            """;
         try (Connection c = db.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setInt(1, id);

@@ -101,6 +101,9 @@ public class ExportService {
         Paragraph pTitle = new Paragraph("PHIẾU BÁO TIỀN PHÒNG & DỊCH VỤ", titleFont);
         pTitle.setAlignment(Element.ALIGN_CENTER);
         doc.add(pTitle);
+        Paragraph simulation = new Paragraph("DỮ LIỆU MÔ PHỎNG - Không xác nhận giao dịch thực", subTitleFont);
+        simulation.setAlignment(Element.ALIGN_CENTER);
+        doc.add(simulation);
 
         Paragraph pMonth = new Paragraph("Kỳ thanh toán: " + dto.getBillingMonth() + "  |  Ngày in: " + DateUtils.formatDisplay(DateUtils.today()), subTitleFont);
         pMonth.setAlignment(Element.ALIGN_CENTER);
@@ -145,7 +148,7 @@ public class ExportService {
 
         // Rows
         // 1. Tiền phòng
-        addRow(table, "Tiền thuê phòng", "-", "-", "1 tháng", CurrencyUtils.formatPlain(dto.getRoomFee()), CurrencyUtils.formatPlain(dto.getRoomFee()), regularFont);
+        addRow(table, "Tiền thuê phòng", "-", "-", "Theo ngày thuê", CurrencyUtils.formatPlain(dto.getRoomFee()), CurrencyUtils.formatPlain(dto.getRoomFee()), regularFont);
 
         // 2. Tiền điện
         double elecUsage = Math.max(0, dto.getNewElectric() - dto.getOldElectric());

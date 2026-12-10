@@ -6,6 +6,9 @@ import com.bhm.model.*;
 import com.bhm.util.DateUtils;
 
 import java.sql.Connection;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 public class BillingService {
@@ -13,6 +16,7 @@ public class BillingService {
     private final UtilityReadingDao readingDao = new UtilityReadingDao();
     private final ContractDao contractDao = new ContractDao();
     private final SettingDao settingDao = new SettingDao();
+    private final PaymentRecordDao paymentDao = new PaymentRecordDao();
     private final DatabaseManager db = DatabaseManager.getInstance();
 
     public List<InvoiceDetailDTO> getInvoicesByMonth(String billingMonth) {
@@ -36,6 +40,7 @@ public class BillingService {
     }
 
     public void saveReading(UtilityReading reading) {
+        validateMonth(reading.getBillingMonth());
         if (reading.getNewElectric() < reading.getOldElectric()) {
             throw new IllegalArgumentException("Chỉ số điện mới (" + reading.getNewElectric()
                 + ") phải >= chỉ số cũ (" + reading.getOldElectric() + ").");
@@ -51,6 +56,7 @@ public class BillingService {
     }
 
     public int generateInvoices(String billingMonth) throws Exception {
+        YearMonth month = validateMonth(billingMonth);
         Map<String, String> settings = settingDao.findAllAsMap();
         long electricUnitPrice = Long.parseLong(settings.getOrDefault("electric_unit_price", "3800"));
         long waterUnitPrice    = Long.parseLong(settings.getOrDefault("water_unit_price", "25000"));
@@ -65,40 +71,47 @@ public class BillingService {
         try (Connection conn = db.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                List<String> missing = new ArrayList<>();
+                List<Contract> eligible = new ArrayList<>();
                 for (ContractViewDTO dto : activeContracts) {
-                    if (invoiceDao.existsByContractAndMonth(dto.getContractId(), billingMonth)) {
+                    Contract contract = contractDao.findById(dto.getContractId());
+                    if (contract == null || !overlaps(contract, month)
+                            || invoiceDao.existsByContractAndMonth(dto.getContractId(), billingMonth, conn)) {
                         continue;
                     }
-                    Contract contract = contractDao.findById(dto.getContractId());
-                    if (contract == null) continue;
+                    eligible.add(contract);
+                    if (readingDao.findByRoomAndMonth(contract.getRoomId(), billingMonth) == null) {
+                        missing.add(dto.getRoomNumber());
+                    }
+                }
+                if (!missing.isEmpty()) {
+                    throw new IllegalStateException("Thiếu chỉ số điện nước kỳ " + billingMonth
+                            + " cho phòng: " + String.join(", ", missing));
+                }
+                for (Contract contract : eligible) {
 
                     UtilityReading ur = readingDao.findByRoomAndMonth(contract.getRoomId(), billingMonth);
 
-                    long electricFee = 0, waterFee = 0;
-                    Integer readingId = null;
-                    if (ur != null) {
-                        readingId = ur.getId();
-                        electricFee = Math.round((ur.getNewElectric() - ur.getOldElectric()) * electricUnitPrice);
-                        if ("BY_METER".equals(waterMode)) {
-                            waterFee = Math.round((ur.getNewWater() - ur.getOldWater()) * waterUnitPrice);
-                        } else {
-                            waterFee = contract.getNumOccupants() * waterUnitPrice;
-                        }
+                    long electricFee = Math.round((ur.getNewElectric() - ur.getOldElectric()) * electricUnitPrice);
+                    long waterFee;
+                    if ("BY_METER".equals(waterMode)) {
+                        waterFee = Math.round((ur.getNewWater() - ur.getOldWater()) * waterUnitPrice);
                     } else {
-                        // Nếu chưa chốt chỉ số, nếu tính theo người thì vẫn tính nước theo người
-                        if ("BY_PERSON".equals(waterMode)) {
-                            waterFee = contract.getNumOccupants() * waterUnitPrice;
-                        }
+                        waterFee = contract.getNumOccupants() * waterUnitPrice;
                     }
 
                     long serviceFee = wifiFee + (trashFee + parkingFee) * contract.getNumOccupants();
-                    long totalAmount = contract.getAgreedPrice() + electricFee + waterFee + serviceFee;
+                    LocalDate first = max(LocalDate.parse(contract.getStartDate()), month.atDay(1));
+                    LocalDate last = min(LocalDate.parse(contract.getEndDate()), month.atEndOfMonth());
+                    long days = ChronoUnit.DAYS.between(first, last) + 1;
+                    long roomFee = Math.round((double) contract.getAgreedPrice() * days / month.lengthOfMonth());
+                    long totalAmount = roomFee + electricFee + waterFee + serviceFee;
 
                     Invoice inv = new Invoice();
                     inv.setContractId(contract.getId());
-                    inv.setReadingId(readingId);
+                    inv.setReadingId(ur.getId());
                     inv.setBillingMonth(billingMonth);
-                    inv.setRoomFee(contract.getAgreedPrice());
+                    inv.setRoomFee(roomFee);
                     inv.setElectricFee(electricFee);
                     inv.setWaterFee(waterFee);
                     inv.setServiceFee(serviceFee);
@@ -120,26 +133,79 @@ public class BillingService {
         return count;
     }
 
-    public void recordPayment(int invoiceId, long paidAmount) throws Exception {
-        if (paidAmount <= 0) {
-            throw new IllegalArgumentException("Số tiền thanh toán phải lớn hơn 0.");
+    private YearMonth validateMonth(String value) {
+        if (value == null || !value.matches("\\d{4}-(0[1-9]|1[0-2])")) {
+            throw new IllegalArgumentException("Kỳ hóa đơn phải có dạng yyyy-MM.");
         }
-        Invoice inv = invoiceDao.findById(invoiceId);
-        if (inv == null) throw new IllegalArgumentException("Không tìm thấy hóa đơn ID: " + invoiceId);
+        return YearMonth.parse(value);
+    }
 
-        long newPaid = inv.getPaidAmount() + paidAmount;
-        if (newPaid > inv.getTotalAmount()) {
-            throw new IllegalArgumentException("Số tiền đóng (" + paidAmount + " đ) cộng với số đã đóng ("
-                + inv.getPaidAmount() + " đ) vượt quá tổng hóa đơn (" + inv.getTotalAmount() + " đ).");
+    private boolean overlaps(Contract contract, YearMonth month) {
+        return !LocalDate.parse(contract.getStartDate()).isAfter(month.atEndOfMonth())
+                && !LocalDate.parse(contract.getEndDate()).isBefore(month.atDay(1));
+    }
+
+    private LocalDate max(LocalDate a, LocalDate b) { return a.isAfter(b) ? a : b; }
+    private LocalDate min(LocalDate a, LocalDate b) { return a.isBefore(b) ? a : b; }
+
+    public void recordPayment(int invoiceId, long paidAmount) throws Exception {
+        recordPayment(invoiceId, paidAmount, "");
+    }
+
+    public void recordPayment(int invoiceId, long paidAmount, String note) throws Exception {
+        if (paidAmount <= 0) {
+            throw new IllegalArgumentException("Số tiền ghi nhận phải lớn hơn 0.");
         }
-        String status = newPaid >= inv.getTotalAmount() ? "PAID" : "PARTIAL";
-        String paidDate = "PAID".equals(status) ? DateUtils.today() : (inv.getPaidDate() != null ? inv.getPaidDate() : DateUtils.today());
-        invoiceDao.updatePayment(invoiceId, newPaid, status, paidDate);
+        try (Connection conn = db.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                long[] amounts = invoiceDao.getAmounts(invoiceId, conn);
+                if (amounts == null) throw new IllegalArgumentException("Không tìm thấy hóa đơn ID: " + invoiceId);
+                if (paidAmount > amounts[0] - amounts[1]) {
+                    throw new IllegalArgumentException("Số tiền ghi nhận vượt số còn nợ.");
+                }
+                paymentDao.insert(invoiceId, paidAmount, DateUtils.today(), note, "PAYMENT", conn);
+                long newPaid = paymentDao.sumByInvoice(invoiceId, conn);
+                invoiceDao.updatePayment(invoiceId, newPaid,
+                        newPaid == amounts[0] ? "PAID" : "PARTIAL", DateUtils.today(), conn);
+                conn.commit();
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    public List<PaymentRecord> getPaymentHistory(int invoiceId) {
+        return paymentDao.findByInvoice(invoiceId);
     }
 
     public void updateExtraFee(int invoiceId, long extraFee) throws Exception {
-        boolean ok = invoiceDao.updateExtraFee(invoiceId, extraFee);
-        if (!ok) throw new IllegalArgumentException("Không tìm thấy hóa đơn ID: " + invoiceId);
+        updateExtraFee(invoiceId, extraFee, "");
+    }
+
+    public void updateExtraFee(int invoiceId, long extraFee, String note) throws Exception {
+        Invoice inv = invoiceDao.findById(invoiceId);
+        if (inv == null) throw new IllegalArgumentException("Không tìm thấy hóa đơn ID: " + invoiceId);
+        long total = inv.getRoomFee() + inv.getElectricFee() + inv.getWaterFee()
+                + inv.getServiceFee() + extraFee;
+        if (total < inv.getPaidAmount() || total < 0) {
+            throw new IllegalArgumentException("Tổng hóa đơn không được thấp hơn số đã ghi nhận hoặc âm.");
+        }
+        if (extraFee == inv.getExtraFee()) return;
+        String status = inv.getPaidAmount() == total ? "PAID"
+                : inv.getPaidAmount() > 0 ? "PARTIAL" : "UNPAID";
+        try (Connection conn = db.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                invoiceDao.updateExtraFee(invoiceId, extraFee, total, status,
+                        inv.getExtraFee(), inv.getTotalAmount(), inv.getPaidAmount(), note, conn);
+                conn.commit();
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            }
+        }
     }
 
     public Invoice getInvoiceById(int id) {
@@ -157,6 +223,11 @@ public class BillingService {
     public void deleteInvoice(int id) throws Exception {
         Invoice inv = invoiceDao.findById(id);
         if (inv == null) throw new IllegalArgumentException("Không tìm thấy hóa đơn ID: " + id);
-        invoiceDao.delete(id);
+        if (!paymentDao.findByInvoice(id).isEmpty()) {
+            throw new IllegalStateException("Hóa đơn đã có lịch sử ghi nhận thu tiền hoặc cấn cọc, không thể xóa.");
+        }
+        if (!invoiceDao.delete(id)) {
+            throw new IllegalStateException("Hóa đơn đã có lịch sử ghi nhận hoặc điều chỉnh, không thể xóa.");
+        }
     }
 }

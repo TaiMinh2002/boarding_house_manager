@@ -57,6 +57,7 @@ public class UtilityReadingDao {
               old_electric=excluded.old_electric, new_electric=excluded.new_electric,
               old_water=excluded.old_water, new_water=excluded.new_water,
               recorded_date=excluded.recorded_date
+            WHERE NOT EXISTS (SELECT 1 FROM invoices WHERE reading_id=utility_readings.id)
             """;
         try (Connection c = db.getConnection();
              PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -64,7 +65,9 @@ public class UtilityReadingDao {
             ps.setDouble(3, ur.getOldElectric()); ps.setDouble(4, ur.getNewElectric());
             ps.setDouble(5, ur.getOldWater()); ps.setDouble(6, ur.getNewWater());
             ps.setString(7, ur.getRecordedDate() != null ? ur.getRecordedDate() : com.bhm.util.DateUtils.today());
-            ps.executeUpdate();
+            if (ps.executeUpdate() == 0) {
+                throw new IllegalStateException("Chỉ số đã liên kết với hóa đơn. Xóa hóa đơn chưa thu trước khi sửa.");
+            }
             try (ResultSet gk = ps.getGeneratedKeys()) { return gk.next() ? gk.getInt(1) : -1; }
         } catch (SQLException e) { throw new RuntimeException(e); }
     }
@@ -76,12 +79,13 @@ public class UtilityReadingDao {
             SELECT r.* FROM rooms r
             JOIN contracts co ON co.room_id=r.id AND co.status='ACTIVE'
             WHERE r.status='OCCUPIED'
+              AND substr(co.start_date,1,7)<=? AND substr(co.end_date,1,7)>=?
               AND NOT EXISTS (SELECT 1 FROM utility_readings ur WHERE ur.room_id=r.id AND ur.billing_month=?)
             ORDER BY r.floor, r.room_number
             """;
         try (Connection c = db.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, billingMonth);
+            ps.setString(1, billingMonth); ps.setString(2, billingMonth); ps.setString(3, billingMonth);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) list.add(new Room(rs.getInt("id"), rs.getString("room_number"),
                     rs.getInt("floor"), rs.getDouble("area_m2"), rs.getLong("base_price"),
@@ -104,11 +108,12 @@ public class UtilityReadingDao {
             JOIN tenants t ON t.id = co.tenant_id
             LEFT JOIN utility_readings ur ON ur.room_id = co.room_id AND ur.billing_month = ?
             WHERE co.status = 'ACTIVE'
+              AND substr(co.start_date,1,7)<=? AND substr(co.end_date,1,7)>=?
             ORDER BY r.floor, r.room_number
             """;
         try (Connection c = db.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, billingMonth);
+            ps.setString(1, billingMonth); ps.setString(2, billingMonth); ps.setString(3, billingMonth);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     UtilityReadingViewDTO dto = new UtilityReadingViewDTO();

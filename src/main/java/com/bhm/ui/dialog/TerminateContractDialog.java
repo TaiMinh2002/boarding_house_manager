@@ -13,6 +13,7 @@ import java.awt.*;
 public class TerminateContractDialog extends JDialog {
     private boolean confirmed = false;
     private final TerminationSettlementDTO settlement;
+    private final JTextField txtNote = new JTextField(20);
 
     public TerminateContractDialog(Frame parent, TerminationSettlementDTO settlement) {
         super(parent, "Đối soát thanh lý hợp đồng phòng " + settlement.getRoomNumber(), true);
@@ -63,6 +64,17 @@ public class TerminateContractDialog extends JDialog {
         }
         content.add(lblDebt, "wmin 0, growx");
 
+        content.add(new JLabel("Cấn cọc vào công nợ:"));
+        content.add(new JLabel(CurrencyUtils.format(Math.min(settlement.getDepositAmount(), settlement.getUnpaidDebt()))));
+        content.add(new JLabel("Ghi chú quyết toán:"));
+        content.add(txtNote, "wmin 140, growx");
+        content.add(new JLabel("Dữ liệu mô phỏng, không xác nhận giao dịch thực."), "span 2");
+        if (settlement.isCompleted()) {
+            txtNote.setText(settlement.getNote());
+            txtNote.setEditable(false);
+            content.add(new JLabel("Ngày thanh lý:"));
+            content.add(new JLabel(DateUtils.formatDisplay(settlement.getTerminationDate())));
+        }
         content.add(new JSeparator(), "span 2, growx");
 
         content.add(new JLabel("=> HOÀN TRẢ THỰC TẾ:"));
@@ -96,6 +108,7 @@ public class TerminateContractDialog extends JDialog {
         }
 
         JButton btnConfirm = new JButton("Xác nhận thanh lý & Trả phòng");
+        btnConfirm.setVisible(!settlement.isCompleted());
         btnConfirm.setBackground(new Color(220, 38, 38));
         btnConfirm.setForeground(Color.WHITE);
         JButton btnCancel = new JButton("Đóng");
@@ -122,4 +135,5 @@ public class TerminateContractDialog extends JDialog {
     }
 
     public boolean isConfirmed() { return confirmed; }
+    public String getNote() { return txtNote.getText().trim(); }
 }

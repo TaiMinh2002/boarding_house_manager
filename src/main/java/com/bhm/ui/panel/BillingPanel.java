@@ -227,7 +227,7 @@ public class BillingPanel extends JPanel {
         btnGenerate.addActionListener(e -> onGenerateInvoices());
         actions.add(btnGenerate);
 
-        JButton btnPay = new JButton("💳 Thu tiền");
+        JButton btnPay = new JButton("💳 Ghi nhận thu tiền (mô phỏng)");
         btnPay.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnPay.addActionListener(e -> onPaySelected());
         actions.add(btnPay);
@@ -315,15 +315,18 @@ public class BillingPanel extends JPanel {
         );
 
         JPopupMenu popupInvoices = new JPopupMenu();
-        JMenuItem mPay = new JMenuItem("💳 Thu tiền");
+        JMenuItem mPay = new JMenuItem("💳 Ghi nhận thu tiền (mô phỏng)");
+        JMenuItem mHistory = new JMenuItem("📋 Lịch sử ghi nhận");
         JMenuItem mExtra = new JMenuItem("✏️ Phụ thu");
         JMenuItem mPdf = new JMenuItem("📄 Xuất PDF");
         JMenuItem mDelInv = new JMenuItem("✕ Xóa hóa đơn");
         mPay.addActionListener(e -> onPaySelected());
+        mHistory.addActionListener(e -> onPaymentHistory());
         mExtra.addActionListener(e -> onExtraFeeSelected());
         mPdf.addActionListener(e -> onExportPdf());
         mDelInv.addActionListener(e -> onDeleteInvoice());
         popupInvoices.add(mPay);
+        popupInvoices.add(mHistory);
         popupInvoices.add(mExtra);
         popupInvoices.add(mPdf);
         popupInvoices.addSeparator();
@@ -433,13 +436,40 @@ public class BillingPanel extends JPanel {
         dlg.setVisible(true);
         if (dlg.isConfirmed()) {
             try {
-                billingService.recordPayment(selected.getInvoiceId(), dlg.getPaymentAmount());
-                DialogUtils.showSuccess(this, "Ghi nhận thanh toán thành công!");
+                billingService.recordPayment(selected.getInvoiceId(), dlg.getPaymentAmount(), dlg.getPaymentNote());
+                DialogUtils.showSuccess(this, "Đã ghi nhận thu tiền mô phỏng.");
                 refreshInvoices();
             } catch (Exception ex) {
                 DialogUtils.showError(this, ex.getMessage());
             }
         }
+    }
+
+    private void onPaymentHistory() {
+        InvoiceDetailDTO selected = getSelectedInvoice();
+        if (selected == null) {
+            DialogUtils.showInfo(this, "Vui lòng chọn hóa đơn cần xem lịch sử.");
+            return;
+        }
+        String[] columns = {"Ngày", "Số tiền", "Nguồn", "Ghi chú", "Thời điểm tạo"};
+        DefaultTableModel historyModel = new DefaultTableModel(columns, 0) {
+            @Override public boolean isCellEditable(int row, int column) { return false; }
+        };
+        for (com.bhm.model.PaymentRecord p : billingService.getPaymentHistory(selected.getInvoiceId())) {
+            String source = switch (p.source()) {
+                case "DEPOSIT_OFFSET" -> "Cấn cọc";
+                case "MIGRATION" -> "Dữ liệu cũ";
+                default -> "Ghi nhận thu tiền";
+            };
+            historyModel.addRow(new Object[]{p.paymentDate(), CurrencyUtils.format(p.amount()),
+                    source, p.note(), p.createdAt()});
+        }
+        JTable historyTable = new JTable(historyModel);
+        historyTable.setAutoCreateRowSorter(true);
+        JScrollPane scroll = new JScrollPane(historyTable);
+        scroll.setPreferredSize(new Dimension(700, 250));
+        JOptionPane.showMessageDialog(this, scroll,
+                "Lịch sử ghi nhận hóa đơn #" + selected.getInvoiceId(), JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void onExtraFeeSelected() {
@@ -453,7 +483,7 @@ public class BillingPanel extends JPanel {
         dlg.setVisible(true);
         if (dlg.isConfirmed()) {
             try {
-                billingService.updateExtraFee(selected.getInvoiceId(), dlg.getExtraFee());
+                billingService.updateExtraFee(selected.getInvoiceId(), dlg.getExtraFee(), dlg.getNote());
                 DialogUtils.showSuccess(this, "Cập nhật phụ thu / giảm trừ thành công!");
                 refreshInvoices();
             } catch (Exception ex) {
@@ -538,14 +568,9 @@ public class BillingPanel extends JPanel {
             DialogUtils.showInfo(this, "Vui lòng chọn hóa đơn cần xóa.");
             return;
         }
-        if ("PAID".equals(selected.getStatus())) {
-            if (!DialogUtils.confirm(this, "Hóa đơn #" + selected.getInvoiceId() + " này ĐÃ ĐƯỢC THANH TOÁN.\nBạn có chắc chắn muốn xóa không?")) {
-                return;
-            }
-        } else {
-            if (!DialogUtils.confirm(this, "Xác nhận xóa hóa đơn #" + selected.getInvoiceId() + " (Phòng " + selected.getRoomNumber() + ")?")) {
-                return;
-            }
+        if (!DialogUtils.confirm(this, "Xác nhận xóa hóa đơn #" + selected.getInvoiceId()
+                + " (Phòng " + selected.getRoomNumber() + ")? Chỉ hóa đơn chưa ghi nhận mới được xóa.")) {
+            return;
         }
         try {
             billingService.deleteInvoice(selected.getInvoiceId());

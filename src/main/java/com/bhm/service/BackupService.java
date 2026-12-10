@@ -5,6 +5,7 @@ import com.bhm.config.DatabaseManager;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
+import java.sql.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.logging.Logger;
@@ -13,44 +14,82 @@ public class BackupService {
     private static final Logger LOGGER = Logger.getLogger(BackupService.class.getName());
 
     public File backup(File targetDir) throws Exception {
-        if (!targetDir.exists()) {
-            targetDir.mkdirs();
+        Path dir = targetDir.toPath().toAbsolutePath();
+        Files.createDirectories(dir);
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS"));
+        Path dest = dir.resolve("boarding_house_backup_" + timestamp + ".db");
+        Path temp = Files.createTempFile(dir, "bhm_backup_", ".db");
+        Files.delete(temp);
+        try {
+            // VACUUM INTO includes committed WAL pages in a consistent snapshot.
+            try (Connection conn = DatabaseManager.getInstance().getConnection();
+                 PreparedStatement ps = conn.prepareStatement("VACUUM INTO ?")) {
+                ps.setString(1, temp.toString());
+                ps.execute();
+            }
+            validate(temp);
+            Files.move(temp, dest);
+            LOGGER.info("Đã sao lưu CSDL: " + dest);
+            return dest.toFile();
+        } finally {
+            Files.deleteIfExists(temp);
         }
-        String srcPath = DatabaseManager.getInstance().getDbPath();
-        File srcFile = new File(srcPath);
-        if (!srcFile.exists()) {
-            throw new IOException("Không tìm thấy tệp cơ sở dữ liệu gốc: " + srcPath);
-        }
-
-        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-        File destFile = new File(targetDir, "boarding_house_backup_" + timestamp + ".db");
-
-        // Sao chép tệp db
-        Files.copy(srcFile.toPath(), destFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-        LOGGER.info("Đã sao lưu CSDL thành công ra: " + destFile.getAbsolutePath());
-        return destFile;
     }
 
     public void restore(File backupFile) throws Exception {
-        if (!backupFile.exists() || !backupFile.canRead()) {
-            throw new IOException("Không thể đọc tệp sao lưu: " + backupFile.getAbsolutePath());
+        Path source = backupFile.toPath().toAbsolutePath();
+        validate(source);
+        Path dest = Path.of(DatabaseManager.getInstance().getDbPath());
+        if (Files.isSameFile(source, dest)) {
+            throw new IOException("Tệp khôi phục trùng với cơ sở dữ liệu hiện tại.");
         }
-
-        String destPath = DatabaseManager.getInstance().getDbPath();
-        Path dest = Paths.get(destPath);
-
-        // Xóa các file WAL / SHM phụ nếu có để tránh xung đột
+        // Keep a recoverable snapshot before replacing anything.
+        Path safety = dest.resolveSibling("boarding_house_before_restore_"
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS")) + ".db");
+        File snapshot = backup(dest.getParent().toFile());
+        Files.move(snapshot.toPath(), safety);
+        Path staged = Files.createTempFile(dest.getParent(), "bhm_restore_", ".db");
         try {
-            Files.deleteIfExists(Paths.get(destPath + "-wal"));
-            Files.deleteIfExists(Paths.get(destPath + "-shm"));
-        } catch (Exception ignored) {}
+            Files.copy(source, staged, StandardCopyOption.REPLACE_EXISTING);
+            validate(staged);
+            try (Connection conn = DatabaseManager.getInstance().getConnection();
+                 Statement st = conn.createStatement()) {
+                st.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+            }
+            try {
+                Files.move(staged, dest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(staged, dest, StandardCopyOption.REPLACE_EXISTING);
+            }
+            Files.deleteIfExists(Path.of(dest + "-wal"));
+            Files.deleteIfExists(Path.of(dest + "-shm"));
+            DatabaseManager.resetInstance();
+            DatabaseManager.getInstance();
+            LOGGER.info("Đã khôi phục CSDL từ " + source + "; bản dự phòng: " + safety);
+        } finally {
+            Files.deleteIfExists(staged);
+        }
+    }
 
-        // Ghi đè file db
-        Files.copy(backupFile.toPath(), dest, StandardCopyOption.REPLACE_EXISTING);
-
-        // Khởi tạo lại kết nối DatabaseManager
-        DatabaseManager.resetInstance();
-        DatabaseManager.getInstance();
-        LOGGER.info("Đã khôi phục CSDL thành công từ: " + backupFile.getAbsolutePath());
+    private void validate(Path file) throws Exception {
+        if (!Files.isRegularFile(file) || !Files.isReadable(file) || Files.size(file) == 0) {
+            throw new IOException("Tệp sao lưu không đọc được hoặc trống: " + file);
+        }
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + file);
+             Statement st = conn.createStatement()) {
+            try (ResultSet rs = st.executeQuery("PRAGMA integrity_check")) {
+                if (!rs.next() || !"ok".equalsIgnoreCase(rs.getString(1))) {
+                    throw new IOException("Tệp sao lưu SQLite bị lỗi.");
+                }
+            }
+            try (ResultSet rs = st.executeQuery(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('rooms','contracts','invoices','settings')")) {
+                if (!rs.next() || rs.getInt(1) != 4) {
+                    throw new IOException("Tệp sao lưu không đúng định dạng ứng dụng.");
+                }
+            }
+        } catch (SQLException e) {
+            throw new IOException("Tệp sao lưu SQLite không hợp lệ: " + file, e);
+        }
     }
 }

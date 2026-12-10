@@ -60,7 +60,7 @@ public class MainFrame extends JFrame implements ThemeManager.ThemeAware {
     }
 
     public MainFrame() {
-        super("Quản lý Chung cư mini & Căn hộ dịch vụ");
+        super("Quản lý Chung cư mini & Căn hộ dịch vụ — Dữ liệu mô phỏng");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         applyInitialWindowBounds();

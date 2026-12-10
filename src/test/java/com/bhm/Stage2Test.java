@@ -35,6 +35,9 @@ public class Stage2Test {
     private static void cleanTestData() throws Exception {
         try (java.sql.Connection conn = DatabaseManager.getInstance().getConnection();
              java.sql.Statement st = conn.createStatement()) {
+            st.execute("DELETE FROM payment_records WHERE invoice_id IN (SELECT id FROM invoices WHERE billing_month = '2026-11')");
+            st.execute("DELETE FROM invoice_adjustments WHERE invoice_id IN (SELECT id FROM invoices WHERE billing_month = '2026-11')");
+            st.execute("DELETE FROM termination_settlements WHERE contract_id IN (SELECT id FROM contracts WHERE room_id IN (SELECT id FROM rooms WHERE room_number = '202'))");
             st.execute("DELETE FROM invoices WHERE contract_id IN (SELECT id FROM contracts WHERE room_id IN (SELECT id FROM rooms WHERE room_number = '202'))");
             st.execute("DELETE FROM invoices WHERE billing_month = '2026-11'");
             st.execute("DELETE FROM utility_readings WHERE billing_month = '2026-11'");
@@ -152,6 +155,20 @@ public class Stage2Test {
     @Order(4)
     public void testGenerateInvoicesFormula() throws Exception {
         String month = "2026-11";
+        IllegalStateException missing = assertThrows(IllegalStateException.class,
+                () -> billingService.generateInvoices(month));
+        assertTrue(missing.getMessage().contains("201"));
+        for (UtilityReadingViewDTO view : billingService.getReadingViewsByMonth(month)) {
+            if (view.isRecorded()) continue;
+            UtilityReading reading = new UtilityReading();
+            reading.setRoomId(view.getRoomId());
+            reading.setBillingMonth(month);
+            reading.setOldElectric(view.getOldElectric());
+            reading.setNewElectric(view.getOldElectric() + 10);
+            reading.setOldWater(view.getOldWater());
+            reading.setNewWater(view.getOldWater() + 2);
+            billingService.saveReading(reading);
+        }
         int generated = billingService.generateInvoices(month);
         assertTrue(generated > 0, "Should generate invoices for active contracts in 2026-11");
 

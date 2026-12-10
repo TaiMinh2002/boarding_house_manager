@@ -15,6 +15,8 @@ public class ContractService {
     private final RoomDao roomDao = new RoomDao();
     private final TenantDao tenantDao = new TenantDao();
     private final InvoiceDao invoiceDao = new InvoiceDao();
+    private final PaymentRecordDao paymentDao = new PaymentRecordDao();
+    private final SettlementDao settlementDao = new SettlementDao();
     private final DatabaseManager db = DatabaseManager.getInstance();
 
     public List<ContractViewDTO> getAllContracts() { return contractDao.findAllViewDTOs(); }
@@ -74,7 +76,8 @@ public class ContractService {
 
         Room r = roomDao.findById(c.getRoomId());
         Tenant t = tenantDao.findById(c.getTenantId());
-        long unpaidDebt = invoiceDao.getTotalDebtByContract(contractId);
+        TerminationSettlementDTO saved = settlementDao.find(contractId);
+        long unpaidDebt = saved == null ? invoiceDao.getTotalDebtByContract(contractId) : saved.getUnpaidDebt();
 
         TerminationSettlementDTO dto = new TerminationSettlementDTO();
         dto.setContractId(contractId);
@@ -87,10 +90,19 @@ public class ContractService {
         dto.setDepositAmount(c.getDepositAmount());
         dto.setUnpaidDebt(unpaidDebt);
         dto.setNetRefund(c.getDepositAmount() - unpaidDebt);
+        if (saved != null) {
+            dto.setCompleted(true);
+            dto.setTerminationDate(saved.getTerminationDate());
+            dto.setNote(saved.getNote());
+        }
         return dto;
     }
 
     public void terminateContract(int id) throws Exception {
+        terminateContract(id, "");
+    }
+
+    public void terminateContract(int id, String note) throws Exception {
         Contract c = contractDao.findById(id);
         if (c == null) throw new IllegalArgumentException("Không tìm thấy hợp đồng.");
         if (c.getStatus() == Contract.Status.TERMINATED) {
@@ -100,6 +112,24 @@ public class ContractService {
         try (Connection conn = db.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                java.util.List<long[]> debts = invoiceDao.findDebtsByContract(id, conn);
+                long debt = 0;
+                for (long[] item : debts) debt = Math.addExact(debt, item[1]);
+                long offset = Math.min(c.getDepositAmount(), debt);
+                long remainingOffset = offset;
+                for (long[] item : debts) {
+                    if (remainingOffset == 0) break;
+                    long applied = Math.min(remainingOffset, item[1]);
+                    long[] amounts = invoiceDao.getAmounts((int) item[0], conn);
+                    paymentDao.insert((int) item[0], applied, DateUtils.today(),
+                            "Cấn cọc khi thanh lý hợp đồng #" + id, "DEPOSIT_OFFSET", conn);
+                    long paid = paymentDao.sumByInvoice((int) item[0], conn);
+                    invoiceDao.updatePayment((int) item[0], paid,
+                            paid == amounts[0] ? "PAID" : "PARTIAL", DateUtils.today(), conn);
+                    remainingOffset -= applied;
+                }
+                settlementDao.insert(id, c.getDepositAmount(), debt, offset,
+                        c.getDepositAmount() - offset, debt - offset, DateUtils.today(), note, conn);
                 contractDao.updateStatus(id, "TERMINATED", conn);
                 roomDao.updateStatus(c.getRoomId(), "AVAILABLE", conn);
                 conn.commit();
