@@ -31,4 +31,4 @@ Use JUnit Jupiter, name classes `*Test`, and give test methods descriptive names
 
 ## Commit & Pull Request Guidelines
 
-This checkout has no Git metadata, so historical commit conventions cannot be verified. Use concise imperative subjects, such as `Fix invoice total calculation`. PRs should describe behavior changes, link relevant issues, and record verification commands and results. Include screenshots for UI changes and migration notes for schema changes. Exclude `target/`, local databases, and personal tenant data.
+Use concise imperative subjects, such as `Fix invoice total calculation`; the current history has no established commit convention. PRs should describe behavior changes, link relevant issues, and record verification commands and results. Include screenshots for UI changes and migration notes for schema changes. Exclude `target/`, local databases, and personal tenant data.
